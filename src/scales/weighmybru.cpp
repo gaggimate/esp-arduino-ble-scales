@@ -86,53 +86,52 @@ void WeighMyBrewScales::notifyCallback(
 Handle WeighMyBru protocol
 */
 bool WeighMyBrewScales::decodeAndHandleNotification() {
+  // Both characteristics feed the same buffer, and some firmwares (e.g. WeighMyBru+)
+  // notify short frames (3-byte heartbeat, 6-byte tare ack) that are not 20 bytes long.
+  // Never trust the buffer to start on a frame boundary: skip to the next 0x03 0x0B
+  // weight header and drop a single byte on a bad checksum, so one short frame cannot
+  // misalign every following weight frame. Short frames are ignored; reading them as
+  // 20-byte SYSTEM frames would swallow the next weight frame and send a spurious tare.
+  while (dataBuffer.size() >= 2 &&
+         !(dataBuffer[0] == 0x03 && WeighMyBrewMessageType{dataBuffer[1]} == WeighMyBrewMessageType::WEIGHT)) {
+    dataBuffer.erase(dataBuffer.begin());
+  }
+
   // Minimum message length check (20 bytes based on protocol definition)
   if (dataBuffer.size() < RECEIVE_PROTOCOL_LENGTH) {
     return false;
   }
 
-  WeighMyBrewMessageType messageType = static_cast<WeighMyBrewMessageType>(dataBuffer[1]);
-  uint8_t productNumber = dataBuffer[0];
-
   const size_t messageLength = RECEIVE_PROTOCOL_LENGTH;
 
-  // Handle different message types
-  if (productNumber == 0x03 && messageType == WeighMyBrewMessageType::WEIGHT) {
-    // Checksum validation: XOR of Header1 ^ Header2 ^ Data0 ^ Data1 ^ ... ^ DataN should equal DataSUM
-    uint8_t checksum = dataBuffer[0];
-    for (size_t i = 1; i < messageLength - 1; i++) {
-      checksum ^= dataBuffer[i];
-    }
-
-    // The last byte in the message is DataSUM
-    uint8_t dataSUM = dataBuffer[messageLength - 1];
-
-    if (checksum != dataSUM) {
-      RemoteScales::log("Checksum failed: calc[%02X] but actual[%02X]. Discarding.\n",
-        checksum, dataSUM);
-      dataBuffer.erase(dataBuffer.begin(), dataBuffer.begin() + messageLength);
-      return false;
-    }
-
-    float weight = (dataBuffer[7] << 16) | (dataBuffer[8] << 8) | dataBuffer[9];
-
-    if (dataBuffer[6] == 45) { // Check if the value is negative
-      weight = -weight;
-    }
-
-    RemoteScales::setWeight(weight * 0.01f); // Convert to floating point
-  }
-  else if (productNumber == 0x03 && messageType == WeighMyBrewMessageType::SYSTEM) {
-    WeighMyBrewScales::tare();
-  }
-  else {
-    RemoteScales::log("Unknown message type %02X: %s\n", messageType, RemoteScales::byteArrayToHexString(dataBuffer.data(), messageLength).c_str());
+  // Checksum validation: XOR of Header1 ^ Header2 ^ Data0 ^ Data1 ^ ... ^ DataN should equal DataSUM
+  uint8_t checksum = dataBuffer[0];
+  for (size_t i = 1; i < messageLength - 1; i++) {
+    checksum ^= dataBuffer[i];
   }
 
-    // Remove processed message from the buffer
+  // The last byte in the message is DataSUM
+  uint8_t dataSUM = dataBuffer[messageLength - 1];
+
+  if (checksum != dataSUM) {
+    // Not a real frame start (e.g. header bytes inside a short frame): resync
+    RemoteScales::log("Checksum failed: calc[%02X] but actual[%02X]. Resyncing.\n", checksum, dataSUM);
+    dataBuffer.erase(dataBuffer.begin());
+    return true;
+  }
+
+  float weight = (dataBuffer[7] << 16) | (dataBuffer[8] << 8) | dataBuffer[9];
+
+  if (dataBuffer[6] == 45) { // Check if the value is negative
+    weight = -weight;
+  }
+
+  RemoteScales::setWeight(weight * 0.01f); // Convert to floating point
+
+  // Remove processed message from the buffer
   dataBuffer.erase(dataBuffer.begin(), dataBuffer.begin() + messageLength);
 
-    // Return whether there's more data to process
+  // Return whether there's more data to process
   return dataBuffer.size() >= RECEIVE_PROTOCOL_LENGTH;
 }
 
