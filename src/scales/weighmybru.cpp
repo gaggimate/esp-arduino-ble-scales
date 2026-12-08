@@ -93,7 +93,7 @@ bool WeighMyBrewScales::decodeAndHandleNotification() {
   // misalign every following weight frame. Short frames are ignored; reading them as
   // 20-byte SYSTEM frames would swallow the next weight frame and send a spurious tare.
   while (dataBuffer.size() >= 2 &&
-         !(dataBuffer[0] == 0x03 && dataBuffer[1] == static_cast<uint8_t>(WeighMyBrewMessageType::WEIGHT))) {
+         !(dataBuffer[0] == 0x03 && WeighMyBrewMessageType{dataBuffer[1]} == WeighMyBrewMessageType::WEIGHT)) {
     dataBuffer.erase(dataBuffer.begin());
   }
 
