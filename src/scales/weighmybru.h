@@ -62,6 +62,6 @@ public:
 private:
   static bool handles(const DiscoveredDevice& device) {
     const std::string& deviceName = device.getName();
-    return !deviceName.empty() && (deviceName.find("WeighMyBru") == 0);
+    return !deviceName.empty() && (deviceName.find("WeighMyBru") == 0 || deviceName.find("GRIND ZERO") == 0);
   }
 };
