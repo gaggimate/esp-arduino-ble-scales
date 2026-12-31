@@ -18,6 +18,7 @@ This allows for easy extention of the library for more bluetooth enabled scales.
 * [Difluid microbalance Ti](https://digitizefluid.com/collections/m-series/products/microbalance-ti) - [Tested]
 * [Eclair](https://makerworld.com/en/models/664430#profileId-591777) - [Tested]
 * [Felicita Arc](http://www.felicitacoffee.com/PRODUCT_1/10.html) - [Tested]
+* MAVO Lumicurve (CK850 / CK850_EN / CK850_JP) - Basic Mode only, needs scale firmware 053.24 / 011.09 / 012.10 or later
 * [Timemore Black Mirror DUO](https://www.timemore.com/collections/coffee-scale/products/timemore-coffee-scale-black-mirror-duo) - [Tested]
 * [Varia AKU /Mini](https://www.variabrewing.com/products/varia-aku-scale) - [Tested]
 * [Varia AKU Pro](https://www.variabrewing.com/collections/aku-new/products/varia-aku-pro)
