@@ -1,4 +1,5 @@
 #include "lumicurve.h"
+#include <atomic>
 #include <cstdio>
 #include <strings.h>
 
@@ -29,6 +30,14 @@ constexpr uint8_t MODE_MASK = 0x07;
 
 constexpr uint8_t TARE_COMMAND[] = { 0x6C, 0x02, 0x03, 0x00 };
 
+// File scope because the acknowledgement may arrive after the driver object is gone.
+std::atomic<bool> tarePending{false};
+
+int onTareAcknowledged(uint16_t, const ble_gatt_error*, ble_gatt_attr*, void*) {
+  tarePending = false;
+  return 0;
+}
+
 }  // namespace
 
 //-----------------------------------------------------------------------------------/
@@ -58,6 +67,7 @@ bool LumicurveScales::connect() {
     RemoteScales::clientCleanup();
     return false;
   }
+  tarePending = false;
   RemoteScales::setBatteryLevel(static_cast<uint8_t>(getDevice().getManufacturerData()[ADV_BATTERY_OFFSET]));
   RemoteScales::setWeight(0.f);
 
@@ -83,9 +93,19 @@ bool LumicurveScales::isConnected() {
 // No keep-alive needed, and a lost link is left to the application so the mode is checked again before reconnecting.
 void LumicurveScales::update() {}
 
+// FFF1 only takes writes with response, but writeValue() would block the caller until the scale answers.
 bool LumicurveScales::tare() {
   if (!isConnected() || commandCharacteristic == nullptr) return false;
-  return commandCharacteristic->writeValue(TARE_COMMAND, sizeof(TARE_COMMAND), true);
+  // ATT allows one open request at a time, and a second tare on top of a pending one adds nothing.
+  if (tarePending.exchange(true)) return true;
+  const uint16_t connection = commandCharacteristic->getRemoteService()->getClient()->getConnId();
+  const int rc = ble_gattc_write_flat(connection, commandCharacteristic->getHandle(), TARE_COMMAND, sizeof(TARE_COMMAND),
+                                      onTareAcknowledged, nullptr);
+  if (rc != 0) {
+    tarePending = false;
+    RemoteScales::log("Sending tare failed, rc=%d\n", rc);
+  }
+  return rc == 0;
 }
 
 //-----------------------------------------------------------------------------------/
